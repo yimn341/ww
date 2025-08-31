@@ -1,0 +1,486 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>贪吃蛇 Snake (HTML版)</title>
+  <style>
+    :root {
+      --bg: #191919;
+      --dark: #191919;
+      --darker: #0f0f0f;
+      --grid: #1e1e1e;
+      --panel: #111;
+      --white: #ffffff;
+      --gray: #737373;
+      --lime: #64ff64;
+      --green: #00c800;
+      --orange: #ffa500;
+      --cyan: #30d0d0;
+      --btn: #2a2a2a;
+      --btn-border: #e5e5e5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--white);
+      font-family: "Microsoft YaHei", "SimHei", "PingFang SC", Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0;
+      color: var(--green);
+      font-weight: 800;
+      letter-spacing: .5px;
+      text-align: center;
+    }
+    #game-wrap {
+      position: relative;
+      display: inline-block;
+      box-shadow: 0 0 0 2px #282828, 0 10px 30px rgba(0,0,0,.45);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      background: #191919;
+    }
+    #hud {
+      position: absolute;
+      left: 8px;
+      top: 6px;
+      color: var(--cyan);
+      font-size: 14px;
+      text-shadow: 0 1px 0 rgba(0,0,0,.5);
+      user-select: none;
+      pointer-events: none;
+    }
+    #controls {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 10px;
+      width: 100%;
+    }
+    button {
+      cursor: pointer;
+      background: var(--btn);
+      color: var(--white);
+      border: 2px solid var(--btn-border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 14px;
+      min-width: 80px;
+    }
+    button:active { transform: translateY(1px); }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(180deg, rgba(0,0,0,.35), rgba(0,0,0,.35));
+      text-align: center;
+    }
+    .card {
+      background: rgba(20,20,20,.9);
+      border: 1px solid #2c2c2c;
+      border-radius: 14px;
+      padding: 24px 22px;
+      max-width: 80%;
+      box-shadow: 0 10px 40px rgba(0,0,0,.45);
+    }
+    .title {
+      font-size: 36px;
+      margin: 0 0 8px;
+      color: var(--green);
+      font-weight: 900;
+    }
+    .subtitle {
+      font-size: 22px;
+      margin: 0 0 16px;
+      color: var(--lime);
+      font-weight: 700;
+    }
+    ul {
+      text-align: left;
+      margin: 12px 0 18px;
+      padding-left: 18px;
+      line-height: 1.6;
+      color: #eaeaea;
+    }
+    kbd {
+      background: #0d0d0d;
+      border: 1px solid #333;
+      border-bottom-width: 2px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: .9em;
+    }
+    .hint { color: var(--orange); font-weight: 700; }
+    .msg {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%,-50%);
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--white);
+      text-shadow: 0 2px 0 rgba(0,0,0,.6);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>贪吃蛇 Snake (HTML版)</h1>
+  <div id="game-wrap">
+    <canvas id="game" width="800" height="700" aria-label="Snake game canvas" role="img"></canvas>
+    <div id="hud"></div>
+
+    <!-- Start Screen -->
+    <div id="start" class="overlay" aria-hidden="false">
+      <div class="card">
+        <div class="title">贪吃蛇</div>
+        <div class="subtitle">Snake Game</div>
+        <ul>
+          <li>使用 <kbd>方向键</kbd> 或 <kbd>W/A/S/D</kbd> 控制蛇移动</li>
+          <li>吃到 <span class="hint">橙色食物</span> 增加分数并<strong>加速</strong></li>
+          <li>撞到墙或自己的身体会 <strong>游戏结束</strong></li>
+        </ul>
+        <ul>
+          <li><kbd>B</kbd> 开关“倒退”（逐步回放上一步）</li>
+          <li><kbd>P</kbd> 暂停 / 继续</li>
+          <li><kbd>ESC</kbd> 退出到开始界面</li>
+        </ul>
+        <p class="hint" style="margin:0;font-size:18px;">按 <kbd>空格</kbd> 开始游戏</p>
+      </div>
+    </div>
+
+    <!-- Game Over text (shown via CSS when needed) -->
+    <div id="gameover" class="msg" style="display:none;">游戏结束</div>
+    <div id="paused" class="msg" style="display:none;">暂停中</div>
+  </div>
+
+  <div id="controls">
+    <button id="pauseBtn">暂停</button>
+    <button id="quitBtn">退出</button>
+  </div>
+
+  <script>
+    (function() {
+      "use strict";
+
+      // ==== Constants (mirroring the pygame version) ====
+      const CELL_SIZE = 20;
+      const GRID_COLS = 40;
+      const GRID_ROWS = 35;
+      const WIDTH = CELL_SIZE * GRID_COLS;   // 800
+      const HEIGHT = CELL_SIZE * GRID_ROWS;  // 700
+
+      const COLORS = {
+        DARK_GRAY: "#191919",
+        GRID: "#1e1e1e",
+        GREEN: "#00c800",
+        LIME: "#64ff64",
+        ORANGE: "#ffa500",
+        WHITE: "#ffffff",
+        CYAN: "#30d0d0"
+      };
+
+      // ==== Canvas setup ====
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const hud = document.getElementById("hud");
+      const startOverlay = document.getElementById("start");
+      const overMsg = document.getElementById("gameover");
+      const pausedMsg = document.getElementById("paused");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const quitBtn  = document.getElementById("quitBtn");
+
+      // Ensure canvas logical size equals constants
+      canvas.width = WIDTH;
+      canvas.height = HEIGHT;
+
+      // ==== Game state ====
+      let gameState = "start"; // "start" | "playing" | "game_over"
+      let paused = false;
+      let isMovingBackward = false;
+
+      let snake = [];
+      let snakeHistory = [];       // snapshots for rewind
+      let direction = {x: 1, y: 0};
+      let pendingDir = {x: 1, y: 0};
+      let food = {x: 0, y: 0};
+      let score = 0;
+      let highScore = 0;
+      let baseSpeed = 2;  // same as pygame
+      let speed = baseSpeed;
+      let stepAccumulator = 0;
+      let lastTime = performance.now();
+
+      // ==== Storage ====
+      function loadHigh() {
+        const v = localStorage.getItem("snake_highscore");
+        return v ? parseInt(v, 10) : 0;
+      }
+      function saveHigh(v) {
+        localStorage.setItem("snake_highscore", String(v));
+      }
+
+      // ==== Helpers ====
+      function randomEmptyCell() {
+        // Simple retry loop – OK due to sparse occupation
+        while (true) {
+          const pos = {
+            x: Math.floor(Math.random() * GRID_COLS),
+            y: Math.floor(Math.random() * GRID_ROWS)
+          };
+          if (!snake.some(s => s.x === pos.x && s.y === pos.y)) return pos;
+        }
+      }
+      function arraysEqualPos(a, b) { return a.x === b.x && a.y === b.y; }
+      function updateSpeed() {
+        const length = snake.length;
+        speed = Math.min(baseSpeed + (length - 3) * 0.3, 25);
+      }
+      function reset(full=false) {
+        const c = Math.floor(GRID_COLS / 2);
+        const r = Math.floor(GRID_ROWS / 2);
+        snake = [{x:c-1, y:r}, {x:c, y:r}, {x:c+1, y:r}];
+        direction = {x:1, y:0};
+        pendingDir = {x:1, y:0};
+        food = randomEmptyCell();
+        score = 0;
+        paused = false;
+        isMovingBackward = false;
+        stepAccumulator = 0;
+        baseSpeed = 2;
+        speed = baseSpeed;
+        snakeHistory = [];
+        if (full) highScore = loadHigh();
+        draw(); // draw initial frame
+      }
+
+      // ==== Drawing ====
+      function drawBackground() {
+        ctx.fillStyle = COLORS.DARK_GRAY;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        ctx.strokeStyle = COLORS.GRID;
+        ctx.lineWidth = 1;
+        // vertical lines
+        for (let x = 0; x <= WIDTH; x += CELL_SIZE) {
+          ctx.beginPath();
+          ctx.moveTo(x + 0.5, 0);
+          ctx.lineTo(x + 0.5, HEIGHT);
+          ctx.stroke();
+        }
+        // horizontal lines
+        for (let y = 0; y <= HEIGHT; y += CELL_SIZE) {
+          ctx.beginPath();
+          ctx.moveTo(0, y + 0.5);
+          ctx.lineTo(WIDTH, y + 0.5);
+          ctx.stroke();
+        }
+      }
+      function roundRect(x, y, w, h, r) {
+        const rr = Math.min(r, w/2, h/2);
+        ctx.beginPath();
+        ctx.moveTo(x+rr, y);
+        ctx.arcTo(x+w, y, x+w, y+h, rr);
+        ctx.arcTo(x+w, y+h, x, y+h, rr);
+        ctx.arcTo(x, y+h, x, y, rr);
+        ctx.arcTo(x, y, x+w, y, rr);
+        ctx.closePath();
+      }
+      function drawCell(pos, color) {
+        const x = pos.x * CELL_SIZE;
+        const y = pos.y * CELL_SIZE;
+        ctx.fillStyle = color;
+        roundRect(x+1, y+1, CELL_SIZE-2, CELL_SIZE-2, 4);
+        ctx.fill();
+      }
+      function drawStartScreen() {
+        drawBackground();
+        // Overlay handled in DOM; just ensure base frame is drawn
+      }
+      function drawHUD() {
+        let hudText = `Score:${score} High:${highScore} Speed:${speed.toFixed(1)} Len:${snake.length}`;
+        if (isMovingBackward) hudText += " [倒退:开启]";
+        hud.textContent = hudText;
+      }
+      function draw() {
+        if (gameState === "start") {
+          drawStartScreen();
+          drawHUD();
+          return;
+        }
+
+        drawBackground();
+        // body
+        for (let i = 0; i < snake.length - 1; i++) drawCell(snake[i], COLORS.GREEN);
+        // head
+        drawCell(snake[snake.length - 1], COLORS.LIME);
+        // food
+        drawCell(food, COLORS.ORANGE);
+        // hud
+        drawHUD();
+        // state overlays (DOM-driven visibility)
+      }
+
+      // ==== Logic ====
+      function logicStep() {
+        // game over freeze
+        if (gameState !== "playing" || paused) return;
+
+        // Rewind one snapshot per step
+        if (isMovingBackward && snakeHistory.length > 1) {
+          snakeHistory.pop(); // drop current
+          const prev = snakeHistory[snakeHistory.length - 1];
+          snake = prev.map(p => ({x: p.x, y: p.y}));
+          draw();
+          return;
+        }
+
+        direction = { ...pendingDir };
+        const head = snake[snake.length - 1];
+        const nx = head.x + direction.x;
+        const ny = head.y + direction.y;
+        const newHead = {x: nx, y: ny};
+
+        // collision
+        const out = (nx < 0 || nx >= GRID_COLS || ny < 0 || ny >= GRID_ROWS);
+        const hitSelf = snake.some(s => s.x === nx && s.y === ny);
+        if (out || hitSelf) {
+          gameState = "game_over";
+          overMsg.style.display = "block";
+          if (score > highScore) {
+            highScore = score;
+            saveHigh(highScore);
+          }
+          draw();
+          return;
+        }
+
+        // move
+        snake.push(newHead);
+        if (arraysEqualPos(newHead, food)) {
+          score += 1;
+          updateSpeed();
+          food = randomEmptyCell();
+        } else {
+          snake.shift();
+        }
+
+        // snapshot after step (for rewind)
+        snakeHistory.push(snake.map(p => ({x:p.x, y:p.y})));
+        if (snakeHistory.length > 120) snakeHistory.shift();
+
+        draw();
+      }
+
+      // ==== Input ====
+      const KEY_DIRS = {
+        "ArrowUp":    {x:0, y:-1},
+        "KeyW":       {x:0, y:-1},
+        "ArrowDown":  {x:0, y: 1},
+        "KeyS":       {x:0, y: 1},
+        "ArrowLeft":  {x:-1, y: 0},
+        "KeyA":       {x:-1, y: 0},
+        "ArrowRight": {x: 1, y: 0},
+        "KeyD":       {x: 1, y: 0},
+      };
+      window.addEventListener("keydown", (e) => {
+        // Start screen: Space to start
+        if (gameState === "start") {
+          if (e.code === "Escape") {
+            // do nothing special in web; stay on start
+            return;
+          }
+          if (e.code === "Space") {
+            startOverlay.style.display = "none";
+            gameState = "playing";
+            paused = false;
+            overMsg.style.display = "none";
+            pausedMsg.style.display = "none";
+            // seed first snapshot for rewind
+            snakeHistory = [snake.map(p => ({x:p.x, y:p.y}))];
+          }
+          return;
+        }
+
+        if (e.code === "Escape") {
+          // Quit to start
+          quitToMenu();
+          return;
+        }
+        if (e.code === "KeyP") {
+          togglePause();
+          return;
+        }
+        if (e.code === "KeyB") {
+          isMovingBackward = !isMovingBackward;
+          return;
+        }
+        if (KEY_DIRS[e.code]) {
+          const nd = KEY_DIRS[e.code];
+          // disallow immediate reverse
+          if (!(nd.x === -direction.x && nd.y === -direction.y)) {
+            pendingDir = nd;
+          }
+        }
+      });
+
+      pauseBtn.addEventListener("click", () => togglePause());
+      quitBtn.addEventListener("click", () => quitToMenu());
+
+      function togglePause() {
+        if (gameState !== "playing") return;
+        paused = !paused;
+        pauseBtn.textContent = paused ? "继续" : "暂停";
+        pausedMsg.style.display = paused ? "block" : "none";
+        draw();
+      }
+      function quitToMenu() {
+        // reset and return to start
+        gameState = "start";
+        startOverlay.style.display = "grid";
+        overMsg.style.display = "none";
+        pausedMsg.style.display = "none";
+        pauseBtn.textContent = "暂停";
+        reset(false); // keep highscore
+        draw();
+      }
+
+      // ==== Main loop (variable frame, fixed step) ====
+      function loop(t) {
+        const dt = Math.min(0.1, (t - lastTime) / 1000); // clamp 100ms
+        lastTime = t;
+        if (gameState === "playing" && !paused) {
+          const interval = 1 / speed;
+          stepAccumulator += dt;
+          while (stepAccumulator >= interval) {
+            logicStep();
+            stepAccumulator -= interval;
+          }
+        }
+        requestAnimationFrame(loop);
+      }
+
+      // ==== Init ====
+      highScore = loadHigh();
+      reset(true);
+      draw();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
